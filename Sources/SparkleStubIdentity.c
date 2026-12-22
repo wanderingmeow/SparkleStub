@@ -11,6 +11,6 @@
  */
 
 const char *const SparkleStubMarker    = "SparkleStub: inert replacement, updates disabled";
-const char *const SparkleStubAPIVersion = "1.21.0";
+const char *const SparkleStubAPIVersion = "2.10.1";
 
 int SparkleStubIsStub(void) { return 1; }

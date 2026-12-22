@@ -36,31 +36,33 @@ EOF
 
 # The same Sparkle symbols Telegram's main binary leaves undefined.
 cat > "$ROOT/imports_pos.c" <<'EOF'
-extern void *OBJC_CLASS_$_SPUDownloaderSession;
-extern void *OBJC_CLASS_$_SPUURLRequest;
-extern void *OBJC_CLASS_$_SUAppcast;
+extern void *OBJC_CLASS_$_SPUUpdater;
 extern void *OBJC_CLASS_$_SUAppcastItem;
-extern void *OBJC_CLASS_$_SUBasicUpdateDriver;
-extern void *OBJC_CLASS_$_SUHost;
 extern void *OBJC_CLASS_$_SUStandardVersionComparator;
-extern void *OBJC_CLASS_$_SUUpdateDriver;
-extern void *OBJC_METACLASS_$_SPUDownloaderSession;
-extern void *OBJC_METACLASS_$_SUBasicUpdateDriver;
+extern void *OBJC_CLASS_$_SUUpdatePermissionResponse;
+extern void *SUSparkleErrorDomain;
 void *syms[] = {
-	&OBJC_CLASS_$_SPUDownloaderSession, &OBJC_CLASS_$_SPUURLRequest,
-	&OBJC_CLASS_$_SUAppcast, &OBJC_CLASS_$_SUAppcastItem,
-	&OBJC_CLASS_$_SUBasicUpdateDriver, &OBJC_CLASS_$_SUHost,
-	&OBJC_CLASS_$_SUStandardVersionComparator, &OBJC_CLASS_$_SUUpdateDriver,
-	&OBJC_METACLASS_$_SPUDownloaderSession, &OBJC_METACLASS_$_SUBasicUpdateDriver, 0 };
+	&OBJC_CLASS_$_SPUUpdater, &OBJC_CLASS_$_SUAppcastItem,
+	&OBJC_CLASS_$_SUStandardVersionComparator, &OBJC_CLASS_$_SUUpdatePermissionResponse,
+	&SUSparkleErrorDomain, 0 };
 int main(void) { return syms[0] != 0; }
 EOF
 
 # A host that needs one class the stub does not export: this is what a future
 # Telegram build would look like, and the gate has to catch it.
-sed 's/extern void \*OBJC_CLASS_\$_SUHost;/extern void *OBJC_CLASS_$_SUHost;\nextern void *OBJC_CLASS_$_SUCodeSigningVerifier;/' \
-	"$ROOT/imports_pos.c" |
-	sed 's/&OBJC_METACLASS_\$_SUBasicUpdateDriver, 0 };/\&OBJC_METACLASS_$_SUBasicUpdateDriver,\n\&OBJC_CLASS_$_SUCodeSigningVerifier, 0 };/' \
-	> "$ROOT/imports_neg.c"
+cat > "$ROOT/imports_neg.c" <<'EOF'
+extern void *OBJC_CLASS_$_SPUUpdater;
+extern void *OBJC_CLASS_$_SUAppcastItem;
+extern void *OBJC_CLASS_$_SUStandardVersionComparator;
+extern void *OBJC_CLASS_$_SUUpdatePermissionResponse;
+extern void *OBJC_CLASS_$_SUAppcast;
+extern void *SUSparkleErrorDomain;
+void *syms[] = {
+	&OBJC_CLASS_$_SPUUpdater, &OBJC_CLASS_$_SUAppcastItem,
+	&OBJC_CLASS_$_SUStandardVersionComparator, &OBJC_CLASS_$_SUUpdatePermissionResponse,
+	&OBJC_CLASS_$_SUAppcast, &SUSparkleErrorDomain, 0 };
+int main(void) { return syms[0] != 0; }
+EOF
 
 build_host() {
 	clang -arch "$(uname -m)" -Wl,-undefined,dynamic_lookup \
@@ -86,31 +88,31 @@ make install TG="$APP" > "$ROOT/1.log" 2>&1; rc=$?
 check "install succeeded" 0 $rc
 grep -q 'verification gate' "$ROOT/1.log" && check "gate ran" 0 0 || check "gate ran" 0 1
 [ -e "$APP/Contents/Frameworks/Sparkle.framework.orig" ] && check "original kept as .orig" 0 0 || check "original kept as .orig" 0 1
-nm -gU "$APP/Contents/Frameworks/Sparkle.framework/Versions/A/Sparkle" 2>/dev/null |
+nm -gU "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" 2>/dev/null |
 	grep -q SparkleStubMarker && check "installed framework is the stub" 0 0 || check "installed framework is the stub" 0 1
-nm -gU "$APP/Contents/Frameworks/Sparkle.framework.orig/Versions/A/Sparkle" 2>/dev/null |
+nm -gU "$APP/Contents/Frameworks/Sparkle.framework.orig/Versions/B/Sparkle" 2>/dev/null |
 	grep -q SparkleStubMarker && check "backup is NOT a stub" 0 1 || check "backup is NOT a stub" 0 0
 ./tools/framework_status.sh "$APP/Contents/Frameworks/Sparkle.framework" 2>/dev/null |
 	grep -q 'STUB (inert)' && check "make status calls it a stub" 0 0 || check "make status calls it a stub" 0 1
 
-printf '\n  [2] a stale stub must be refused (host imports SUCodeSigningVerifier)\n'
+printf '\n  [2] a stale stub must be refused (host imports SUAppcast)\n'
 build_host neg
-before=$(md5 -q "$APP/Contents/Frameworks/Sparkle.framework/Versions/A/Sparkle")
+before=$(md5 -q "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle")
 make install TG="$APP" > "$ROOT/2.log" 2>&1; rc=$?
 check "install refused" 2 $([ $rc -eq 0 ] && echo 0 || echo 2)
 grep -q 'MISSING from the stub' "$ROOT/2.log" && check "gate named the missing symbol" 0 0 || check "gate named the missing symbol" 0 1
 grep -q 'original ->' "$ROOT/2.log" && check "nothing was moved" 0 1 || check "nothing was moved" 0 0
-after=$(md5 -q "$APP/Contents/Frameworks/Sparkle.framework/Versions/A/Sparkle")
+after=$(md5 -q "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle")
 [ "$before" = "$after" ] && check "installed framework unchanged" 0 0 || check "installed framework unchanged" 0 1
 
 printf '\n  [3] make restore must put the original back, byte for byte\n'
 make restore TG="$APP" > "$ROOT/3.log" 2>&1; rc=$?
 check "restore succeeded" 0 $rc
-cmp -s "$APP/Contents/Frameworks/Sparkle.framework/Versions/A/Sparkle" "$SRC_FW/Versions/A/Sparkle" &&
+cmp -s "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" "$SRC_FW/Versions/B/Sparkle" &&
 	check "restored binary is identical to the source" 0 0 ||
 	check "restored binary is identical to the source" 0 1
 [ -e "$APP/Contents/Frameworks/Sparkle.framework.orig" ] && check "backup consumed by restore" 0 1 || check "backup consumed by restore" 0 0
-nm -gU "$APP/Contents/Frameworks/Sparkle.framework/Versions/A/Sparkle" 2>/dev/null |
+nm -gU "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" 2>/dev/null |
 	grep -q SparkleStubMarker && check "make status calls it real Sparkle" 0 1 ||
 	check "make status calls it real Sparkle" 0 0
 
@@ -119,19 +121,19 @@ build_host neg
 make install TG="$APP" SKIP_CHECK=1 > "$ROOT/4.log" 2>&1; rc=$?
 check "install succeeded" 0 $rc
 grep -q 'verification gate' "$ROOT/4.log" && check "gate was skipped" 0 1 || check "gate was skipped" 0 0
-nm -gU "$APP/Contents/Frameworks/Sparkle.framework/Versions/A/Sparkle" 2>/dev/null |
+nm -gU "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" 2>/dev/null |
 	grep -q SparkleStubMarker && check "stub installed" 0 0 || check "stub installed" 0 1
 
 printf '\n  [5] a second install must refuse to overwrite the only .orig\n'
 build_host pos
 make install TG="$APP" SKIP_CHECK=1 > "$ROOT/5.log" 2>&1; rc=$?
 check "install refused (FORCE needed)" 2 $([ $rc -eq 0 ] && echo 0 || echo 2)
-grep -q 'already exists' "$ROOT/5.log" && check "it said why" 0 0 || check "it said why" 0 1
+grep -q 'already' "$ROOT/5.log" && check "it said why" 0 0 || check "it said why" 0 1
 
 printf '\n  [6] restore\n'
 make restore TG="$APP" > "$ROOT/6.log" 2>&1; rc=$?
 check "restore succeeded" 0 $rc
-cmp -s "$APP/Contents/Frameworks/Sparkle.framework/Versions/A/Sparkle" "$SRC_FW/Versions/A/Sparkle" &&
+cmp -s "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" "$SRC_FW/Versions/B/Sparkle" &&
 	check "byte-identical" 0 0 || check "byte-identical" 0 1
 
 printf '\n  %d checks, %d failures\n\n' "$pass" "$fail"

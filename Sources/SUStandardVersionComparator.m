@@ -1,16 +1,11 @@
 //
-//  SUStandardVersionComparator.m  (stub)  --  see the kill-switch note in the header
+//  SUStandardVersionComparator.m  (stub)
 //
 
 #import "SUStandardVersionComparator.h"
 #import "SparkleStubInternal.h"
 
 @implementation SUStandardVersionComparator
-{
-    // This class owns no objects; the ivar below keeps the compiler emitting
-    // -cxx_destruct (see SparkleStubInternal.h).
-    id _stubReserved;
-}
 
 - (instancetype)init
 {
@@ -33,8 +28,5 @@
     STUB_LOG(@"compareVersion:%@ toVersion:%@ -> NSOrderedSame (stub)", version, otherVersion);
     return NSOrderedSame;
 }
-
-- (NSInteger)typeOfCharacter:(NSString *)characterAsString { return 0; }
-- (NSArray *)splitVersionString:(NSString *)version        { return @[]; }
 
 @end

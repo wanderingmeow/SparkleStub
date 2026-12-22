@@ -2,15 +2,13 @@
 //  SUStandardVersionComparator.h
 //
 //  Sparkle's default version comparison.
-//  (Real header: Sparkle/Source/SUStandardVersionComparator.h)
+//  (Real header: Sparkle/SUStandardVersionComparator.h)
 //
-//  ============================  KILL SWITCH #2  ============================
+//  ============================  KILL SWITCH  =============================
 //  compareVersion:toVersion: answers NSOrderedSame for any input. A version
 //  string from an appcast is not newer than the running build, which is the
-//  answer "should we update?" code paths need. Telegram's ExternalUpdateDriver
-//  -isItemNewer: consults this comparator, so a hand-made appcast is rejected
-//  too.
-//  ==========================================================================
+//  answer "should we update?" code paths need.
+//  =========================================================================
 //
 
 #ifndef SPARKLE_STUB_SUSTANDARDVERSIONCOMPARATOR_H
@@ -28,8 +26,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// NSOrderedSame for any input.
 - (NSComparisonResult)compareVersion:(NSString *)version toVersion:(NSString *)otherVersion;
 
-- (NSInteger)typeOfCharacter:(NSString *)characterAsString;
-- (NSArray *)splitVersionString:(NSString *)version;
+- (instancetype)init;
 
 @end
 

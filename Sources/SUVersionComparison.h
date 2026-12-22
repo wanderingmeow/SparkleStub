@@ -1,8 +1,8 @@
 //
 //  SUVersionComparison.h
 //
-//  Stub replacement for Sparkle 1.x's version comparison protocol.
-//  (Real header: Sparkle/Source/SUVersionComparison.h)
+//  Stub replacement for Sparkle 2.x's version comparison protocol.
+//  (Real header: Sparkle/SUVersionComparisonProtocol.h)
 //
 
 #ifndef SPARKLE_STUB_SUVERSIONCOMPARISON_H
@@ -12,8 +12,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Implemented by SUStandardVersionComparator, which in this stub
-/// answers NSOrderedSame.
+/// Implemented by SUStandardVersionComparator, which in this stub answers
+/// NSOrderedSame.
 @protocol SUVersionComparison <NSObject>
 - (NSComparisonResult)compareVersion:(NSString *)version toVersion:(NSString *)otherVersion;
 @end

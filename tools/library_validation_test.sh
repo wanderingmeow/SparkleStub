@@ -55,21 +55,21 @@ cat > "$ROOT/main.m" <<'EOF'
 #import <objc/runtime.h>
 
 // Declared weak_import, mirroring Telegram's LC_LOAD_WEAK_DYLIB.
-__attribute__((weak_import)) @interface SUUpdater : NSObject
-+ (id)sharedUpdater;
-- (BOOL)automaticallyChecksForUpdates;
+__attribute__((weak_import)) @interface SPUUpdater : NSObject
+- (instancetype)init;
+- (BOOL)canCheckForUpdates;
 @end
 
 int main(void)
 {
-	Class cls = objc_getClass("SUUpdater");
+	Class cls = objc_getClass("SPUUpdater");
 	if (cls == nil) {
 		printf("    Sparkle NOT bound (class symbol is nil)\n");
 		return 0;
 	}
-	SUUpdater *u = [SUUpdater performSelector:@selector(sharedUpdater)];
-	printf("    Sparkle bound; automaticallyChecksForUpdates=%d\n",
-		   (int)[u automaticallyChecksForUpdates]);
+	SPUUpdater *u = [[SPUUpdater alloc] init];
+	printf("    Sparkle bound; canCheckForUpdates=%d\n",
+		   (int)[u canCheckForUpdates]);
 	return 0;
 }
 EOF
@@ -95,16 +95,16 @@ sign_app() {
 # the harness gives the test copy one. The stub ships without it; this exists so
 # every case below can re-sign the host app.
 make_signable() {
-	mkdir -p "$1/Versions/A/Resources"
-	cat > "$1/Versions/A/Resources/Info.plist" <<'PLIST'
+	mkdir -p "$1/Versions/B/Resources"
+	cat > "$1/Versions/B/Resources/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Sparkle</string>
 <key>CFBundleIdentifier</key><string>org.sparkle-project.Sparkle</string>
 <key>CFBundlePackageType</key><string>FMWK</string>
-<key>CFBundleShortVersionString</key><string>1.21.0</string>
-<key>CFBundleVersion</key><string>1.21.0</string>
+<key>CFBundleShortVersionString</key><string>2.10.1</string>
+<key>CFBundleVersion</key><string>2.10.1</string>
 </dict></plist>
 PLIST
 	ln -sfn Versions/Current/Resources "$1/Resources" 2>/dev/null
@@ -116,7 +116,7 @@ run_case() {
 	rm -rf "$APP/Contents/Frameworks/Sparkle.framework"
 	cp -a "$SRC_FW" "$APP/Contents/Frameworks/"
 	make_signable "$APP/Contents/Frameworks/Sparkle.framework"
-	DYL="$APP/Contents/Frameworks/Sparkle.framework/Versions/A/Sparkle"
+	DYL="$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle"
 	eval "$@"
 	printf '    app signature: %s\n' \
 		"$(codesign -dvv "$APP" 2>&1 | grep -E '^CodeDirectory' | sed 's/.*flags=//;s/ .*//')"

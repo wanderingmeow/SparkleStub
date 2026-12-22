@@ -1,18 +1,18 @@
 //
 //  smoke_test.m
 //
-//  Runtime smoke test for the stub. It links against the built framework
-//  (-F build -framework Sparkle), so the bundle layout, the symlinks and the
-//  install name (@rpath/Sparkle.framework/Versions/A/Sparkle) are exercised by
-//  dyld.
+//  Runtime smoke test for the Sparkle 2.10.1 stub.  It links against the built
+//  framework (-F build -framework Sparkle), so the bundle layout, the symlinks
+//  and the install name (@rpath/Sparkle.framework/Versions/B/Sparkle) are
+//  exercised by dyld.
 //
-//  It checks three things:
+//  It checks:
 //    1. the class hierarchy and the runtime metadata dyld/the ObjC runtime need,
 //    2. the behaviour the stub promises (nothing fetched, nothing newer, nothing
 //       installed, no callbacks, no UI),
-//    3. subclassing -- Telegram subclasses SUBasicUpdateDriver and
-//       SPUDownloaderSession and calls into super, so a probe subclass does the
-//       same, including the -cxx_destruct chain under ARC.
+//    3. the symbols Telegram's binary imports (SPUUpdater, SUAppcastItem,
+//       SUStandardVersionComparator, SUUpdatePermissionResponse,
+//       SUSparkleErrorDomain).
 //
 //  Exit status: 0 = all checks passed.
 //
@@ -20,15 +20,7 @@
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 
-#import "SUBasicUpdateDriver.h"
-#import "SPUDownloaderSession.h"
-#import "SUHost.h"
-#import "SUStandardVersionComparator.h"
-#import "SUUpdater.h"
-#import "SUAppcast.h"
-#import "SUAppcastItem.h"
-#import "SPUURLRequest.h"
-#import "SPUDownloadData.h"
+#import "Sparkle.h"
 
 static unsigned gChecks = 0, gFailures = 0;
 
@@ -43,251 +35,182 @@ static unsigned gChecks = 0, gFailures = 0;
         }                                                                       \
     } while (0)
 
-// ---------------------------------------------------------------------------
-// Probe subclasses that mirror what Telegram's binary does
-// ---------------------------------------------------------------------------
-
-@interface ProbeBasicDriver : SUBasicUpdateDriver
-@property (nonatomic, strong) NSString *probeIvar;
-@property (nonatomic, assign) BOOL reportedNoUpdate;
+// A stand-in for Telegram's ExternalUpdateDriver: an ordinary object that the
+// updater only stores, never messages.
+@interface ProbeDriver : NSObject
 @end
-
-@implementation ProbeBasicDriver
-// Telegram's subclasses override -init / -initWithUpdater: and reach into super.
-- (instancetype)init
-{
-    if ((self = [super init])) {
-        _probeIvar = @"init";
-    }
-    return self;
-}
-
-- (instancetype)initWithUpdater:(id<SUUpdaterPrivate>)updater
-{
-    if ((self = [super initWithUpdater:updater])) {
-        _probeIvar = @"initWithUpdater:";
-    }
-    return self;
-}
-
-- (void)checkForUpdatesAtURL:(NSURL *)URL host:(SUHost *)host domain:(NSString *)domain
-{
-    [super checkForUpdatesAtURL:URL host:host domain:domain];
-}
-- (void)downloadUpdate            { [super downloadUpdate]; }
-- (void)extractUpdate             { [super extractUpdate]; }
-- (void)abortUpdateWithError:(NSError *)e { [super abortUpdateWithError:e]; }
-- (void)installWithToolAndRelaunch:(BOOL)r displayingUserInterface:(BOOL)u
-{
-    [super installWithToolAndRelaunch:r displayingUserInterface:u];
-}
-- (void)downloaderDidReceiveDataOfLength:(uint64_t)len { [super downloaderDidReceiveDataOfLength:len]; }
-- (void)downloaderDidReceiveExpectedContentLength:(int64_t)len { [super downloaderDidReceiveExpectedContentLength:len]; }
-- (void)unarchiverDidFinish:(id<SUUnarchiverProtocol>)u { [super unarchiverDidFinish:u]; }
-- (void)unarchiver:(id<SUUnarchiverProtocol>)u extractedProgress:(double)p { [super unarchiver:u extractedProgress:p]; }
-- (void)installerForHost:(SUHost *)h failedWithError:(NSError *)e { [super installerForHost:h failedWithError:e]; }
-- (void)didFindValidUpdate        { [super didFindValidUpdate]; }
-// Telegram's ExternalUpdateDriver clears its "Retrieving information..." label
-// here, so -appcastDidFinishLoading: has to report the outcome, not just return.
-- (void)didNotFindUpdate          { self.reportedNoUpdate = YES; [super didNotFindUpdate]; }
-- (void)appcastDidFinishLoading:(SUAppcast *)a { [super appcastDidFinishLoading:a]; }
-// -dealloc/.cxx_destruct are synthesized: this class owns an object, and so must
-// its superclass, or ARC's destructor chain would trap.
+@implementation ProbeDriver
 @end
-
-@interface ProbeDownloader : SPUDownloaderSession
-@property (nonatomic, strong) NSString *probeIvar;
-@end
-
-@implementation ProbeDownloader
-- (instancetype)init
-{
-    if ((self = [super init])) {
-        _probeIvar = @"init";
-    }
-    return self;
-}
-- (instancetype)initWithDelegate:(id<SPUDownloaderDelegate>)delegate
-{
-    if ((self = [super initWithDelegate:delegate])) {
-        _probeIvar = @"initWithDelegate:";
-    }
-    return self;
-}
-- (void)startDownloadWithRequest:(SPUURLRequest *)request { [super startDownloadWithRequest:request]; }
-- (void)cancel { [super cancel]; }
-- (NSString *)suggestedFilename { return [super suggestedFilename]; }
-- (BOOL)moveItemAtPath:(NSString *)s toPath:(NSString *)d error:(NSError *)e
-{
-    return [super moveItemAtPath:s toPath:d error:e];
-}
-@end
-
-// ---------------------------------------------------------------------------
 
 static void CheckHierarchy(void)
 {
     printf("  hierarchy & metadata\n");
-    CHECK([SUBasicUpdateDriver superclass] == [SUUpdateDriver class], "SUBasicUpdateDriver super");
-    CHECK([SUUpdateDriver superclass] == [NSObject class], "SUUpdateDriver super");
-    CHECK([SPUDownloaderSession superclass] == [SPUDownloader class], "SPUDownloaderSession super");
-    CHECK([SPUDownloader superclass] == [NSObject class], "SPUDownloader super");
+    CHECK([SPUUpdater superclass] == [NSObject class], "SPUUpdater super");
+    CHECK([SUAppcastItem superclass] == [NSObject class], "SUAppcastItem super");
+    CHECK([SUUpdatePermissionResponse superclass] == [NSObject class],
+          "SUUpdatePermissionResponse super");
+    CHECK([SUStandardVersionComparator superclass] == [NSObject class],
+          "SUStandardVersionComparator super");
 
-    CHECK([(id)[SUBasicUpdateDriver class] conformsToProtocol:@protocol(SPUDownloaderDelegate)],
-          "SUBasicUpdateDriver <SPUDownloaderDelegate>");
-    CHECK([(id)[SUStandardVersionComparator class] conformsToProtocol:@protocol(SUVersionComparison)],
+    CHECK([SPUUpdater conformsToProtocol:@protocol(SPUUpdaterCycleDelegate)],
+          "SPUUpdater <SPUUpdaterCycleDelegate>");
+    CHECK([SPUUpdater conformsToProtocol:@protocol(SPUUpdaterTimerDelegate)],
+          "SPUUpdater <SPUUpdaterTimerDelegate>");
+    CHECK([SUAppcastItem conformsToProtocol:@protocol(NSSecureCoding)],
+          "SUAppcastItem <NSSecureCoding>");
+    CHECK([SUUpdatePermissionResponse conformsToProtocol:@protocol(NSSecureCoding)],
+          "SUUpdatePermissionResponse <NSSecureCoding>");
+    CHECK([SUStandardVersionComparator conformsToProtocol:@protocol(SUVersionComparison)],
           "SUStandardVersionComparator <SUVersionComparison>");
-    CHECK([(id)[SPUDownloaderSession class] conformsToProtocol:@protocol(SPUDownloaderProtocol)],
-          "SPUDownloaderSession <SPUDownloaderProtocol>");
-    CHECK([(id)[SPUDownloaderSession class] conformsToProtocol:@protocol(NSURLSessionDelegate)],
-          "SPUDownloaderSession <NSURLSessionDelegate>");
-    CHECK([(id)[SUUpdater class] conformsToProtocol:@protocol(SUUpdaterPrivate)],
-          "SUUpdater <SUUpdaterPrivate>");
 
-    // Every stub class must expose -cxx_destruct: subclasses compiled against the
-    // real framework call it through super.
-    for (Class cls in @[ [SUAppcastItem class], [SUAppcast class], [SUHost class],
-                         [SUStandardVersionComparator class], [SUUpdateDriver class],
-                         [SUBasicUpdateDriver class], [SPUDownloader class],
-                         [SPUDownloaderSession class], [SPUURLRequest class],
-                         [SPUDownloadData class], [SUUpdater class] ]) {
+    // -cxx_destruct is emitted by ARC for classes that own objects; a subclass
+    // compiled against the real framework calls it through super.
+    for (Class cls in @[ [SPUUpdater class], [SUAppcastItem class],
+                         [SUUpdatePermissionResponse class] ]) {
         CHECK(class_getInstanceMethod(cls, sel_registerName(".cxx_destruct")) != NULL,
               "%s has no -cxx_destruct", class_getName(cls));
     }
+    CHECK(class_getInstanceMethod([SUStandardVersionComparator class],
+                                  sel_registerName(".cxx_destruct")) == NULL,
+          "SUStandardVersionComparator unexpectedly has -cxx_destruct");
+
+    CHECK(SUSparkleErrorDomain != nil, "SUSparkleErrorDomain is nil");
+    CHECK([SUSparkleErrorDomain isEqualToString:@"SUSparkleErrorDomain"],
+          "SUSparkleErrorDomain has an unexpected value: %s", SUSparkleErrorDomain.UTF8String);
+
+    CHECK([SPUUpdater automaticallyNotifiesObserversOfAutomaticallyChecksForUpdates] == YES,
+          "+automaticallyNotifiesObserversOfAutomaticallyChecksForUpdates");
+    CHECK([SPUUpdater keyPathsForValuesAffectingAutomaticallyChecksForUpdates] != nil,
+          "+keyPathsForValuesAffectingAutomaticallyChecksForUpdates is nil");
 }
 
 static void CheckKillSwitches(void)
 {
     printf("  kill switches\n");
 
-    // #1 nothing is parsed, nothing is fetched, no callback is delivered.
-    SUAppcast *appcast = [[SUAppcast alloc] initWithDomain:@"example"];
-    NSData *fakeAppcast = [@"<?xml version='1.0'?><rss><channel><item>"
-                           @"<title>New</title><enclosure url='https://example/x.dmg'/>"
-                           "</item></channel></rss>" dataUsingEncoding:NSUTF8StringEncoding];
-    CHECK([appcast parseAppcastItemsFromXMLData:fakeAppcast error:NULL].count == 0,
-          "parseAppcastItemsFromXMLData returned items");
-    CHECK([appcast parseAppcastItemsFromXMLFile:@"/dev/null" error:NULL].count == 0,
-          "parseAppcastItemsFromXMLFile returned items");
-
-    __block int callbacks = 0;
-    [appcast fetchAppcastFromURL:[NSURL URLWithString:@"https://example.com/appcast.xml"]
-                    inBackground:NO
-                 completionBlock:^(NSArray *items, NSError *error) { callbacks++; }];
-    CHECK(callbacks == 0, "fetchAppcastFromURL invoked its completion block");
-
-    // #2 no version is ever newer.
+    // Version comparison answers NSOrderedSame for anything, so no appcast
+    // item can look newer than the running build.
     SUStandardVersionComparator *cmp = [SUStandardVersionComparator defaultComparator];
     CHECK(cmp != nil, "defaultComparator is nil");
-    CHECK(cmp == [SUStandardVersionComparator defaultComparator], "defaultComparator is not a singleton");
+    CHECK(cmp == [SUStandardVersionComparator defaultComparator],
+          "defaultComparator is not a singleton");
     CHECK([cmp compareVersion:@"99999.0" toVersion:@"1.0"] == NSOrderedSame,
           "compareVersion reported a difference");
     CHECK([cmp compareVersion:@"1.0" toVersion:@"99999.0"] == NSOrderedSame,
           "compareVersion reported a difference");
 
-    // Passing "no item" to these is intentional; going through a variable keeps
-    // -Wnonnull quiet for the nonnull-annotated parameters.
-    SUAppcastItem *nilItem = nil;
+    // Appcast items are neutral storage objects.
+    SUAppcastItem *empty = [SUAppcastItem emptyAppcastItem];
+    CHECK(empty != nil, "+emptyAppcastItem returned nil");
+    CHECK(empty.versionString.length == 0, "empty item versionString");
+    CHECK(empty.displayVersionString.length == 0, "empty item displayVersionString");
+    CHECK(empty.contentLength == 0, "empty item contentLength");
+    CHECK(empty.isDeltaUpdate == NO, "isDeltaUpdate");
+    CHECK(empty.isMacOsUpdate == NO, "isMacOsUpdate");
+    CHECK(empty.isInformationOnlyUpdate == NO, "isInformationOnlyUpdate");
+    CHECK(empty.isCriticalUpdate == NO, "isCriticalUpdate");
+    CHECK(empty.isMajorUpgrade == NO, "isMajorUpgrade");
+    CHECK(empty.hardwareRequirements != nil, "hardwareRequirements is nil");
+    CHECK(empty.installationType.length > 0, "installationType is empty");
+    CHECK(empty.propertiesDictionary != nil, "propertiesDictionary is nil");
 
-    // Drivers find no update and install nothing.
-    ProbeBasicDriver *driver = [[ProbeBasicDriver alloc] initWithUpdater:nil];
-    CHECK(driver != nil, "subclass of SUBasicUpdateDriver failed to initialise");
-    CHECK([driver probeIvar] != nil, "[super initWithUpdater:] returned nil");
-    CHECK([driver isItemNewer:nilItem] == NO, "isItemNewer:");
-    CHECK([driver itemContainsValidUpdate:nilItem] == NO, "itemContainsValidUpdate:");
-    CHECK([driver mayUpdateAndRestart] == NO, "mayUpdateAndRestart");
-    // The host's "Retrieving information..." state ends in -didNotFindUpdate.
-    [driver appcastDidFinishLoading:appcast];
-    CHECK(driver.reportedNoUpdate == YES,
-          "appcastDidFinishLoading: did not report didNotFindUpdate");
-    CHECK([driver versionComparator] == cmp, "versionComparator is not the same-version comparator");
-    CHECK([SUBasicUpdateDriver hostSupportsItem:nilItem] == NO, "+hostSupportsItem:");
-    SUAppcastItem *delta = (id)@"sentinel";
-    CHECK([SUBasicUpdateDriver bestItemFromAppcastItems:@[ (id)@"x" ] getDeltaItem:&delta
-                                        withHostVersion:@"1" comparator:cmp] == nil,
-          "+bestItemFromAppcastItems returned an item");
-    CHECK(delta == nil, "+bestItemFromAppcastItems did not clear the delta out-parameter");
+    NSDictionary *dict = @{ @"title" : @"New",
+                            @"sparkle:version" : @"2",
+                            @"sparkle:shortVersionString" : @"2.0" };
+    SUAppcastItem *item = [[SUAppcastItem alloc] initWithDictionary:dict];
+    CHECK(item != nil, "initWithDictionary: returned nil");
+    CHECK([item.versionString isEqualToString:@"2"], "versionString lost");
+    CHECK([item.displayVersionString isEqualToString:@"2.0"], "displayVersionString lost");
+    CHECK([item.title isEqualToString:@"New"], "title lost");
+    CHECK(item.propertiesDictionary != nil, "propertiesDictionary lost");
 
-    // These return without downloading or quitting.
-    [driver checkForUpdatesAtURL:[NSURL URLWithString:@"https://example.com/a.xml"]
-                            host:[[SUHost alloc] initWithBundle:[NSBundle mainBundle]]
-                          domain:nil];
-    [driver downloadUpdate];
-    [driver extractUpdate];
-    [driver installWithToolAndRelaunch:YES displayingUserInterface:YES];
-    [driver terminateApp];
-    [driver abortUpdateWithError:[NSError errorWithDomain:@"x" code:1 userInfo:nil]];
-    [driver downloaderDidReceiveDataOfLength:1];
-    [driver downloaderDidFinishWithTemporaryDownloadData:nil];
-    CHECK([driver finished] == YES, "a stub driver should report itself finished/idle");
+    // Permission responses are plain value objects.
+    SUUpdatePermissionResponse *response =
+        [[SUUpdatePermissionResponse alloc] initWithAutomaticUpdateChecks:YES
+                                                          sendSystemProfile:YES];
+    CHECK(response != nil, "permission response failed to initialise");
+    CHECK(response.automaticUpdateChecks == YES, "automaticUpdateChecks lost");
+    CHECK(response.sendSystemProfile == YES, "sendSystemProfile lost");
+    CHECK(response.automaticUpdateDownloading == nil,
+          "automaticUpdateDownloading should be nil");
+    SUUpdatePermissionResponse *response2 =
+        [[SUUpdatePermissionResponse alloc] initWithAutomaticUpdateChecks:NO
+                                   automaticUpdateDownloading:@NO
+                                           sendSystemProfile:NO];
+    CHECK(response2.automaticUpdateDownloading != nil, "automaticUpdateDownloading lost");
+    CHECK([response2.automaticUpdateDownloading boolValue] == NO,
+          "automaticUpdateDownloading value lost");
+}
 
-    // No download starts.
-    ProbeDownloader *dl = [[ProbeDownloader alloc] initWithDelegate:appcast];
-    CHECK(dl != nil && [dl probeIvar] != nil, "subclass of SPUDownloaderSession failed to initialise");
-    CHECK([dl delegate] == appcast, "initWithDelegate: did not retain the delegate");
-    [dl startDownloadWithRequest:[SPUURLRequest URLRequestWithRequest:
-                                  [NSURLRequest requestWithURL:[NSURL URLWithString:@"https://example.com/x.dmg"]]]];
-    CHECK([dl suggestedFilename] == nil, "suggestedFilename should be nil");
-    CHECK([dl downloadSession] == nil, "an NSURLSession was created");
-    [dl cancel];
-    [dl cleanup];
+static void CheckUpdater(void)
+{
+    printf("  updater façade\n");
+    ProbeDriver *driver = [[ProbeDriver alloc] init];
+    NSBundle *bundle = [NSBundle mainBundle];
 
-    // The SUUpdater façade stays off after writes.
-    SUUpdater *updater = [SUUpdater sharedUpdater];
-    CHECK(updater == [SUUpdater sharedUpdater], "sharedUpdater is not a singleton");
+    SPUUpdater *updater = [[SPUUpdater alloc] initWithHostBundle:bundle
+                                               applicationBundle:bundle
+                                                      userDriver:(id)driver
+                                                        delegate:(id)driver];
+    CHECK(updater != nil, "SPUUpdater failed to initialise");
+    CHECK(updater.hostBundle == bundle, "hostBundle lost");
+
+    NSError *error = [NSError errorWithDomain:@"sentinel" code:1 userInfo:nil];
+    CHECK([updater startUpdater:&error] == YES, "startUpdater: returned NO");
+    CHECK(error == nil, "startUpdater: left an error");
+
+    CHECK(updater.canCheckForUpdates == NO, "canCheckForUpdates");
+    CHECK(updater.sessionInProgress == NO, "sessionInProgress");
+    CHECK(updater.allowsAutomaticUpdates == NO, "allowsAutomaticUpdates");
+    CHECK(updater.automaticallyChecksForUpdates == NO, "automaticallyChecksForUpdates");
+    CHECK(updater.automaticallyDownloadsUpdates == NO, "automaticallyDownloadsUpdates");
+    CHECK(updater.sendsSystemProfile == NO, "sendsSystemProfile");
+    CHECK(updater.updateCheckInterval > 365 * 24 * 3600, "updateCheckInterval is short");
+    CHECK(updater.lastUpdateCheckDate == nil, "lastUpdateCheckDate");
+    CHECK(updater.systemProfileArray != nil, "systemProfileArray is nil");
+    CHECK(updater.systemProfileArray.count == 0, "systemProfileArray is not empty");
+    CHECK(updater.userAgentString.length > 0, "userAgentString is empty");
+
     [updater setAutomaticallyChecksForUpdates:YES];
     [updater setAutomaticallyDownloadsUpdates:YES];
     [updater setSendsSystemProfile:YES];
-    CHECK(updater.automaticallyChecksForUpdates == NO, "automaticallyChecksForUpdates reads YES");
-    CHECK(updater.automaticallyDownloadsUpdates == NO, "automaticallyDownloadsUpdates reads YES");
+    CHECK(updater.automaticallyChecksForUpdates == NO,
+          "automaticallyChecksForUpdates reads YES");
+    CHECK(updater.automaticallyDownloadsUpdates == NO,
+          "automaticallyDownloadsUpdates reads YES");
     CHECK(updater.sendsSystemProfile == NO, "sendsSystemProfile reads YES");
-    CHECK(updater.updateCheckInterval > 365 * 24 * 3600, "updateCheckInterval is short");
-    CHECK(updater.canCheckForUpdates == NO, "canCheckForUpdates");
-    CHECK(updater.lastUpdateCheckDate == nil, "lastUpdateCheckDate");
-    [updater checkForUpdates:nil];
+
+    NSURL *feed = [NSURL URLWithString:@"https://example.com/appcast.xml"];
+    [updater setFeedURL:feed];
+    CHECK([updater.feedURL.absoluteString isEqualToString:feed.absoluteString],
+          "feedURL lost");
+    CHECK([updater clearFeedURLFromUserDefaults] == nil,
+          "clearFeedURLFromUserDefaults returned a URL");
+
+    [updater setUserAgentString:@"TestAgent/1"];
+    CHECK([updater.userAgentString isEqualToString:@"TestAgent/1"], "userAgentString lost");
+    [updater setHttpHeaders:@{ @"X-Test" : @"1" }];
+    CHECK([updater.httpHeaders[@"X-Test"] isEqualToString:@"1"], "httpHeaders lost");
+
+    // Every entry point is inert and must return without doing anything.
+    [updater checkForUpdates];
     [updater checkForUpdatesInBackground];
-    [updater installUpdatesIfAvailable];
-    [updater startUpdateCycle];
-    [updater scheduleNextUpdateCheck];
-}
+    [updater checkForUpdateInformation];
+    [updater resetUpdateCycle];
+    [updater resetUpdateCycleAfterShortDelay];
+    [updater cancelNextUpdateCycle];
+    [updater updaterTimerDidFire];
+    [updater updateAutomaticCheckSettingChanged:[NSObject new]];
+    [updater setCanCheckForUpdates:YES];
+    [updater setSessionInProgress:YES];
+    [updater setUpdateCheckInterval:60.0];
+    CHECK(updater.canCheckForUpdates == NO, "canCheckForUpdates after setter");
+    CHECK(updater.sessionInProgress == NO, "sessionInProgress after setter");
 
-static void CheckHostAndRequests(void)
-{
-    printf("  host & request value objects\n");
-
-    NSBundle *mainBundle = [NSBundle mainBundle];
-    SUHost *host = [[SUHost alloc] initWithBundle:mainBundle];
-    CHECK(host.bundlePath.length > 0, "SUHost.bundlePath is empty");
-    CHECK(host.isMainBundle == YES, "SUHost.isMainBundle");
-    CHECK(host.version != nil, "SUHost.version is nil");
-    CHECK(host.publicEDKey == nil, "the stub should not expose verification keys");
-
-    // This test binary is a plain executable without an Info.plist, so read a
-    // bundle that has one (Foundation), which shows the values are real.
-    SUHost *foundation = [[SUHost alloc] initWithBundle:[NSBundle bundleForClass:[NSString class]]];
-    CHECK(foundation.name.length > 0, "SUHost.name is empty");
-    CHECK(foundation.version.length > 0, "SUHost.version is empty");
-    CHECK(foundation.displayVersion.length > 0, "SUHost.displayVersion is empty");
-    CHECK([foundation objectForInfoDictionaryKey:@"CFBundleIdentifier"] != nil,
-          "objectForInfoDictionaryKey:");
-    CHECK(foundation.isMainBundle == NO, "SUHost.isMainBundle for a foreign bundle");
-    CHECK(foundation.defaultsDomain.length > 0, "SUHost.defaultsDomain is empty");
-
-    // writes are dropped
-    [host setObject:@(YES) forUserDefaultsKey:@"SUEnableAutomaticChecks"];
-    [host setBool:YES forUserDefaultsKey:@"SUHasLaunchedBefore"];
-    CHECK([host boolForUserDefaultsKey:@"SUEnableAutomaticChecks"] == NO,
-          "SUHost wrote to the user defaults");
-
-    SPUURLRequest *req = [SPUURLRequest URLRequestWithRequest:
-                          [NSURLRequest requestWithURL:[NSURL URLWithString:@"https://example.com/a.xml"]]];
-    CHECK(req.request.URL.absoluteString.length > 0, "SPUURLRequest.request lost its URL");
-    CHECK([SPUURLRequest supportsSecureCoding] == NO, "supportsSecureCoding");
-
-    SPUDownloadData *data = [[SPUDownloadData alloc] initWithData:[NSData data]
-                                                  textEncodingName:nil
-                                                          MIMEType:@"text/xml"];
-    CHECK(data.MIMEType.length > 0, "SPUDownloadData lost its MIME type");
+    SPUUpdater *plain = [[SPUUpdater alloc] init];
+    CHECK(plain != nil, "init returned nil");
+    SPUUpdater *forBundle = [[SPUUpdater alloc] initForBundle:bundle];
+    CHECK(forBundle != nil, "initForBundle: returned nil");
 }
 
 int main(void)
@@ -296,17 +219,7 @@ int main(void)
         printf("Sparkle stub smoke test\n");
         CheckHierarchy();
         CheckKillSwitches();
-        CheckHostAndRequests();
-
-        // Force the probe objects through dealloc/.cxx_destruct before exiting.
-        @autoreleasepool {
-            ProbeBasicDriver *d = [[ProbeBasicDriver alloc] init];
-            [d didFindValidUpdate];
-            [d didNotFindUpdate];
-            ProbeDownloader *p = [[ProbeDownloader alloc] init];
-            (void)p;
-        }
-
+        CheckUpdater();
         printf("\n  %u checks, %u failures\n", gChecks, gFailures);
         return gFailures == 0 ? 0 : 1;
     }

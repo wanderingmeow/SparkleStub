@@ -15,7 +15,7 @@ REF=${3:-}
 describe() {
 	path=$1
 	[ -d "$path" ] || { printf '    %s\n        (absent)\n' "$path"; return; }
-	dylib="$path/Versions/A/Sparkle"
+	dylib="$path/Versions/B/Sparkle"
 	[ -f "$dylib" ] || dylib=$(find "$path/Versions" -name Sparkle -type f 2>/dev/null | head -1)
 	if [ -z "$dylib" ] || [ ! -f "$dylib" ]; then
 		printf '    %s\n        (no Mach-O found)\n' "$path"

@@ -2,56 +2,88 @@
 //  SUAppcastItem.h
 //
 //  One <item> of an appcast.
-//  (Real header: Sparkle/Source/SUAppcastItem.h)
+//  (Real header: Sparkle/SUAppcastItem.h)
 //
-//  Telegram imports this class (Swift metadata refers to it as
-//  `So13SUAppcastItemC`, e.g. in `[SUAppcastItem]` generic contexts), so it
-//  must exist as a real class.
-//
-//  STUB BEHAVIOUR: plain storage. The stub creates no items, because its
-//  appcast parser returns an empty array, so the class mostly serves as a type.
-//  Derived getters return the neutral value for each property: no delta
-//  update, no macOS update, size 0.
+//  Telegram imports this class (its binary carries SUAppcastItem in metadata
+//  and sends it getters), so it must exist as a real class and answer with
+//  neutral values.  The stub creates no items through parsing, so this class
+//  mostly serves as a type; the deprecated initializers still accept a
+//  dictionary so callers do not get nil.
 //
 
 #ifndef SPARKLE_STUB_SUAPPCASTITEM_H
 #define SPARKLE_STUB_SUAPPCASTITEM_H
 
 #import <Foundation/Foundation.h>
+#import "SPUAppcastSigningValidationStatus.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface SUAppcastItem : NSObject
+@interface SUAppcastItem : NSObject <NSSecureCoding>
 
-- (instancetype)initWithDictionary:(NSDictionary *)dictionary domain:(NSString *_Nullable)domain;
-- (instancetype)initWithDictionary:(NSDictionary *)dictionary
-                    failureReason:(id _Nullable __autoreleasing * _Nullable)failureReason
-                           domain:(NSString *_Nullable)domain;
++ (instancetype)emptyAppcastItem;
++ (BOOL)supportsSecureCoding;
 
-@property (nonatomic, readonly) BOOL isDeltaUpdate;
-@property (nonatomic, readonly) BOOL isMacOsUpdate;
-@property (nonatomic, readonly) BOOL isInformationOnlyUpdate;
-@property (nonatomic, readonly) NSUInteger contentLength;
+- (nullable instancetype)initWithDictionary:(NSDictionary *)dict;
+- (nullable instancetype)initWithDictionary:(NSDictionary *)dict
+                              failureReason:(NSString *_Nullable __autoreleasing *_Nullable)error;
+- (nullable instancetype)initWithDictionary:(NSDictionary *)dict
+                             relativeToURL:(nullable NSURL *)appcastURL
+                              failureReason:(NSString *_Nullable __autoreleasing *_Nullable)error;
+- (nullable instancetype)initWithDictionary:(NSDictionary *)dict
+                             relativeToURL:(nullable NSURL *)appcastURL
+                              stateResolver:(nullable id)stateResolver
+                     signingValidationStatus:(SPUAppcastSigningValidationStatus)signingValidationStatus
+                              failureReason:(NSString *_Nullable __autoreleasing *_Nullable)error;
+- (nullable instancetype)initWithDictionary:(NSDictionary *)dict
+                             relativeToURL:(nullable NSURL *)appcastURL
+                              stateResolver:(nullable id)stateResolver
+                              resolvedState:(nullable id)resolvedState
+                     signingValidationStatus:(SPUAppcastSigningValidationStatus)signingValidationStatus
+                              failureReason:(NSString *_Nullable __autoreleasing *_Nullable)error;
 
-@property (nonatomic, copy, nullable) NSString *dateString;
-@property (nonatomic, copy, nullable) id deltaUpdates;
-@property (nonatomic, copy, nullable) NSString *displayVersionString;
-@property (nonatomic, strong, nullable) id signatures;
-@property (nonatomic, copy, nullable) NSURL *fileURL;
-@property (nonatomic, copy, nullable) NSURL *infoURL;
-@property (nonatomic, copy, nullable) NSString *itemDescription;
-@property (nonatomic, copy, nullable) NSString *maximumSystemVersion;
-@property (nonatomic, copy, nullable) NSString *minimumSystemVersion;
-@property (nonatomic, copy, nullable) NSURL *releaseNotesURL;
-@property (nonatomic, copy, nullable) NSString *title;
-@property (nonatomic, copy, nullable) NSString *versionString;
-@property (nonatomic, copy, nullable) NSString *osString;
-@property (nonatomic, copy, nullable) NSDictionary *propertiesDictionary;
-@property (nonatomic, copy, nullable) NSString *env;
-@property (nonatomic, copy, nullable) NSString *fileName;
-@property (nonatomic, copy, nullable) NSURL *internalUrl;
-@property (nonatomic, assign, getter=isCritical) BOOL critical;
-@property (nonatomic, assign, getter=isForbidden) BOOL forbidden;
+- (instancetype)initWithCoder:(NSCoder *)coder;
+- (void)encodeWithCoder:(NSCoder *)coder;
+
+@property (nonatomic, copy, readonly) NSString *versionString;
+@property (nonatomic, copy, readonly) NSString *displayVersionString;
+@property (nonatomic, readonly, nullable) NSURL *fileURL;
+@property (nonatomic, readonly) uint64_t contentLength;
+@property (nonatomic, readonly, nullable) NSURL *infoURL;
+@property (nonatomic, getter=isInformationOnlyUpdate, readonly) BOOL informationOnlyUpdate;
+@property (nonatomic, copy, readonly, nullable) NSString *title;
+@property (nonatomic, copy, readonly, nullable) NSString *dateString;
+@property (nonatomic, copy, readonly, nullable) NSDate *date;
+@property (nonatomic, readonly, nullable) NSURL *releaseNotesURL;
+@property (nonatomic, copy, readonly, nullable) NSString *itemDescription;
+@property (nonatomic, readonly, nullable) NSString *itemDescriptionFormat;
+@property (nonatomic, readonly, nullable) NSURL *fullReleaseNotesURL;
+@property (nonatomic, copy, readonly, nullable) NSString *minimumSystemVersion;
+@property (nonatomic, readonly) BOOL minimumOperatingSystemVersionIsOK;
+@property (nonatomic, copy, readonly, nullable) NSString *minimumUpdateVersion;
+@property (nonatomic, readonly) BOOL minimumUpdateVersionIsOK;
+@property (nonatomic, copy, readonly, nullable) NSString *maximumSystemVersion;
+@property (nonatomic, readonly) BOOL maximumOperatingSystemVersionIsOK;
+@property (nonatomic, copy, readonly) NSSet<NSString *> *hardwareRequirements;
+@property (nonatomic, readonly) BOOL arm64HardwareRequirementIsOK;
+@property (nonatomic, copy, readonly, nullable) NSString *channel;
+@property (nonatomic, copy, readonly) NSString *installationType;
+@property (nonatomic, readonly) SPUAppcastSigningValidationStatus signingValidationStatus;
+@property (nonatomic, copy, readonly, nullable) NSNumber *phasedRolloutInterval;
+@property (nonatomic, copy, readonly, nullable) NSString *minimumAutoupdateVersion;
+@property (nonatomic, getter=isMajorUpgrade, readonly) BOOL majorUpgrade;
+@property (nonatomic, readonly, nullable) NSString *ignoreSkippedUpgradesBelowVersion;
+@property (nonatomic, getter=isCriticalUpdate, readonly) BOOL criticalUpdate;
+@property (nonatomic, copy, readonly, nullable) NSString *osString;
+@property (nonatomic, getter=isMacOsUpdate, readonly) BOOL macOsUpdate;
+@property (nonatomic, copy, readonly, nullable) NSDictionary<NSString *, SUAppcastItem *> *deltaUpdates;
+@property (nonatomic, readonly, nullable) NSNumber *deltaFromSparkleExecutableSize;
+@property (nonatomic, readonly, nullable) NSSet<NSString *> *deltaFromSparkleLocales;
+@property (nonatomic, getter=isDeltaUpdate, readonly) BOOL deltaUpdate;
+@property (nonatomic, readonly, copy) NSDictionary *propertiesDictionary;
+@property (nonatomic, readonly, nullable) id signatures;
+@property (nonatomic, readonly, nullable) id releaseNotesSignatures;
+@property (nonatomic, readonly) uint64_t releaseNotesContentLength;
 
 @end
 

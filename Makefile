@@ -24,27 +24,27 @@
 #    NATIVE_ARCH arch the helper tools/tests are built for (default: uname -m)
 #    MIN_MACOS   deployment target              (default: 11.0, as the original)
 #    TG          host app to work against       (default: /Applications/Telegram.app)
-#    HEADERS     1 = ship Sources/*.h in Versions/A/Headers      (default: 0)
-#    INFOPLIST   1 = ship Versions/A/Resources/Info.plist        (default: 0)
+#    HEADERS     1 = ship Sources/*.h in Versions/B/Headers      (default: 0)
+#    INFOPLIST   1 = ship Versions/B/Resources/Info.plist        (default: 0)
 #    FORCE       1 = let install overwrite an existing .orig backup
 #    SKIP_CHECK  1 = install without running the verification gate (see below)
 #
 #  The tree is the dylib and two symlinks. INFOPLIST=1 adds
-#  Versions/A/Resources/Info.plist, which codesign requires if the host app is
-#  re-signed; HEADERS=1 adds Versions/A/Headers:
+#  Versions/B/Resources/Info.plist, which codesign requires if the host app is
+#  re-signed; HEADERS=1 adds Versions/B/Headers:
 #
 #      Sparkle.framework/Sparkle            -> Versions/Current/Sparkle
-#      Sparkle.framework/Versions/Current   -> A
-#      Sparkle.framework/Versions/A/Sparkle    (the dylib)
+#      Sparkle.framework/Versions/Current   -> B
+#      Sparkle.framework/Versions/B/Sparkle    (the dylib)
 
 
 FRAMEWORK        := Sparkle
-VERSION_DIR      := A
+VERSION_DIR      := B
 FRAMEWORK_ID     := org.sparkle-project.Sparkle
 
 # Mach-O versions must satisfy the LC_LOAD_DYLIB of the host binary:
-#   @rpath/Sparkle.framework/Versions/A/Sparkle (compat 1.6.0, current 1.21.0, weak)
-CURRENT_VERSION  := 1.21.0
+#   @rpath/Sparkle.framework/Versions/B/Sparkle (compat 1.6.0, current 2.10.1, weak)
+CURRENT_VERSION  := 2.10.1
 COMPAT_VERSION   := 1.6.0
 
 ARCH             ?= x86_64 arm64

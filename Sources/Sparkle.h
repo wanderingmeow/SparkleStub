@@ -2,11 +2,11 @@
 //  Sparkle.h  (stub umbrella header)
 //
 //  Umbrella of this stub build, mirroring the name of Sparkle's own umbrella
-//  header. It exposes the modules Telegram for macOS needs:
+//  header.  It exposes the Sparkle 2.x modules Telegram for macOS needs:
 //
-//      SPUDownloadData / SPUDownloader / SPUDownloaderSession / SPUURLRequest
-//      SUAppcast / SUAppcastItem / SUHost / SUStandardVersionComparator
-//      SUUpdateDriver / SUBasicUpdateDriver / SUUpdater
+//      SPUUpdater / SPUUpdaterDelegate / SPUUserDriver
+//      SUAppcastItem / SUStandardVersionComparator / SUUpdatePermissionResponse
+//      SUSparkleErrorDomain
 //
 //  The headers in this directory are documentation: the host app is compiled
 //  against Sparkle's real headers, and this build only has to match them at the
@@ -17,27 +17,21 @@
 #ifndef SPARKLE_STUB_UMBRELLA_H
 #define SPARKLE_STUB_UMBRELLA_H
 
+// Supporting declarations
+#import "SPUUpdateCheck.h"
+#import "SPUUserUpdateState.h"
+#import "SPUAppcastSigningValidationStatus.h"
+#import "SUErrors.h"
+
 // Protocols
 #import "SUVersionComparison.h"
-#import "SUUpdaterPrivate.h"
-#import "SUUnarchiverProtocol.h"
-#import "SPUDownloaderDelegate.h"
+#import "SPUUpdaterDelegate.h"
+#import "SPUUserDriver.h"
 
-// Downloads
-#import "SPUDownloadData.h"
-#import "SPUDownloader.h"
-#import "SPUDownloaderSession.h"
-#import "SPUURLRequest.h"
-
-// Appcast & host
-#import "SUAppcast.h"
-#import "SUAppcastItem.h"
-#import "SUHost.h"
+// Update driver / façade
 #import "SUStandardVersionComparator.h"
-
-// Update drivers & façade
-#import "SUUpdateDriver.h"
-#import "SUBasicUpdateDriver.h"
-#import "SUUpdater.h"
+#import "SUAppcastItem.h"
+#import "SUUpdatePermissionResponse.h"
+#import "SPUUpdater.h"
 
 #endif /* SPARKLE_STUB_UMBRELLA_H */
